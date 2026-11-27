@@ -21,10 +21,14 @@ async function processAndSaveUploadBatch(userId, files, altTexts = []) {
     try {
       const processed = await validateAndProcessImage(file);
 
-      // Ghi các variants vào kho (SeaweedFS hoặc Local)
+      // Ghi các variants và các dải ngang (slices) vào kho (SeaweedFS hoặc Local)
       for (const variant of processed.variants) {
         await storage.putObject(variant.storageKey, variant.buffer, variant.mimeType);
         uploadedKeys.push(variant.storageKey);
+      }
+      for (const slice of processed.slices || []) {
+        await storage.putObject(slice.storageKey, slice.buffer, slice.mimeType);
+        uploadedKeys.push(slice.storageKey);
       }
 
       // Ghi metadata vào PostgreSQL (chỉ lưu storageKey tương đối)
@@ -127,7 +131,14 @@ async function deletePhotoByOwner(photoId, requesterUserId) {
   }
 
   const storage = getStorageDriver();
-  await Promise.all(photo.variants.map((v) => storage.deleteObject(v.storageKey)));
+  const keysToDelete = photo.variants.map((v) => v.storageKey);
+  if (photo.variants.length > 0) {
+    const prefix = photo.variants[0].storageKey.split('/').slice(0, 2).join('/');
+    for (let i = 0; i < 4; i++) {
+      keysToDelete.push(`${prefix}/slices/slice_${i}.webp`);
+    }
+  }
+  await Promise.all(keysToDelete.map((key) => storage.deleteObject(key)));
 
   await prisma.photo.delete({ where: { id: photo.id } });
   return photo;

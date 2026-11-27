@@ -1,4 +1,5 @@
 const photoService = require('../services/photo.service');
+const chunkUploadService = require('../services/chunk-upload.service');
 const { getStorageDriver } = require('../services/storage');
 const { MIN_FILES_PER_REQUEST, MAX_FILES_PER_REQUEST } = require('../services/image.service');
 
@@ -107,11 +108,52 @@ async function handleServeMedia(req, res) {
   }
 }
 
+async function handleInitChunkUpload(req, res) {
+  try {
+    const { filename, totalSize, altText } = req.body || {};
+    const session = chunkUploadService.initChunkUpload({
+      userId: req.session.user.id,
+      filename,
+      totalSize,
+      altText,
+    });
+    return res.status(201).json(session);
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message });
+  }
+}
+
+async function handlePatchChunkUpload(req, res) {
+  try {
+    const offset = Number(req.headers['upload-offset']);
+    if (!Number.isInteger(offset) || offset < 0) {
+      return res.status(400).json({ error: 'Thiếu hoặc sai header Upload-Offset' });
+    }
+
+    const chunkBuffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const out = await chunkUploadService.appendChunk({
+      uploadId: req.params.uploadId,
+      userId: req.session.user.id,
+      offset,
+      chunkBuffer,
+    });
+
+    if (out.completed && out.result?.status === 'error') {
+      return res.status(422).json(out);
+    }
+    return res.status(200).json(out);
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message });
+  }
+}
+
 module.exports = {
   renderGallery,
   renderPhotoDetail,
   renderUploadForm,
   handleApiUpload,
+  handleInitChunkUpload,
+  handlePatchChunkUpload,
   handleDeletePhoto,
   handleServeMedia,
 };

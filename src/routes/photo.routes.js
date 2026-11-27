@@ -22,6 +22,15 @@ router.post(
   photoController.handleApiUpload
 );
 
+// API Upload từng phần (Chunked Upload qua PATCH)
+router.post('/api/photos/chunk/init', requireAuthApi, photoController.handleInitChunkUpload);
+router.patch(
+  '/api/photos/chunk/:uploadId',
+  requireAuthApi,
+  express.raw({ type: 'application/octet-stream', limit: '2mb' }),
+  photoController.handlePatchChunkUpload
+);
+
 // Media Delivery Endpoint (SeaweedFS / Local Storage)
 router.get('/media/*', photoController.handleServeMedia);
 

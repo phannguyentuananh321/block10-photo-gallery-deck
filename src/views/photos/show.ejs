@@ -2,6 +2,7 @@
   const variants = photo.variants || [];
   const largestVariant = variants[variants.length - 1] || variants[0];
   const srcsetStr = variants.map(v => `/media/${v.storageKey} ${v.width}w`).join(', ');
+  const storagePrefix = variants[0] ? variants[0].storageKey.split('/').slice(0, 2).join('/') : '';
 %>
 
 <div class="mb-4">
@@ -9,21 +10,37 @@
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
-  <div class="lg:col-span-2 card bg-base-100 shadow-sm overflow-hidden">
-    <figure class="bg-base-300 flex items-center justify-center p-2">
-      <% if (largestVariant) { %>
-        <img
-          src="/media/<%= largestVariant.storageKey %>"
-          srcset="<%= srcsetStr %>"
-          sizes="(max-width: 768px) 100vw, 66vw"
-          width="<%= largestVariant.width %>"
-          height="<%= largestVariant.height %>"
-          loading="eager"
-          alt="<%= photo.altText %>"
-          class="max-h-[75vh] w-auto object-contain rounded"
-        />
-      <% } %>
-    </figure>
+  <div class="lg:col-span-2 space-y-4">
+    <div class="card bg-base-100 shadow-sm overflow-hidden">
+      <figure id="standardView" class="bg-base-300 flex items-center justify-center p-2">
+        <% if (largestVariant) { %>
+          <img
+            src="/media/<%= largestVariant.storageKey %>"
+            srcset="<%= srcsetStr %>"
+            sizes="(max-width: 768px) 100vw, 66vw"
+            width="<%= largestVariant.width %>"
+            height="<%= largestVariant.height %>"
+            loading="eager"
+            alt="<%= photo.altText %>"
+            class="max-h-[75vh] w-auto object-contain rounded"
+          />
+        <% } %>
+      </figure>
+
+      <!-- Chế độ hiển thị cắt 4 dải ngang (Horizontal Slices) -->
+      <div id="sliceView" class="bg-base-300 hidden flex-col items-center justify-center p-2">
+        <div id="sliceContainer" class="flex flex-col gap-0 max-w-full overflow-hidden rounded border border-base-300"></div>
+      </div>
+    </div>
+
+    <% if (storagePrefix) { %>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="toggleSliceBtn" type="button" class="btn btn-outline btn-sm">
+          Tải từng phần ngang (4 Slices Streaming)
+        </button>
+        <span id="sliceStatus" class="text-xs text-base-content/70"></span>
+      </div>
+    <% } %>
   </div>
 
   <div class="card bg-base-100 shadow-sm h-fit">
@@ -69,3 +86,51 @@
     </div>
   </div>
 </div>
+
+<% if (storagePrefix) { %>
+<script>
+  const toggleSliceBtn = document.getElementById('toggleSliceBtn');
+  const standardView = document.getElementById('standardView');
+  const sliceView = document.getElementById('sliceView');
+  const sliceContainer = document.getElementById('sliceContainer');
+  const sliceStatus = document.getElementById('sliceStatus');
+  let showingSlices = false;
+  let loadedSlices = false;
+
+  toggleSliceBtn.addEventListener('click', async () => {
+    showingSlices = !showingSlices;
+    if (!showingSlices) {
+      sliceView.classList.add('hidden');
+      sliceView.classList.remove('flex');
+      standardView.classList.remove('hidden');
+      toggleSliceBtn.textContent = 'Tải từng phần ngang (4 Slices Streaming)';
+      sliceStatus.textContent = '';
+      return;
+    }
+
+    standardView.classList.add('hidden');
+    sliceView.classList.remove('hidden');
+    sliceView.classList.add('flex');
+    toggleSliceBtn.textContent = 'Quay lại ảnh chuẩn (Variant)';
+
+    if (loadedSlices) return;
+    sliceContainer.innerHTML = '';
+
+    // Tải tuần tự từng dải ngang từ trên xuống dưới (slice_0 -> slice_3)
+    for (let i = 0; i < 4; i++) {
+      sliceStatus.textContent = `Đang tải dải ngang ${i + 1}/4...`;
+      const img = document.createElement('img');
+      img.src = `/media/<%= storagePrefix %>/slices/slice_${i}.webp`;
+      img.alt = `<%= photo.altText %> - Dải ${i + 1}`;
+      img.className = 'w-full max-w-2xl block m-0 p-0';
+      await new Promise((resolve) => {
+        img.onload = resolve;
+        img.onerror = resolve;
+        sliceContainer.appendChild(img);
+      });
+    }
+    loadedSlices = true;
+    sliceStatus.textContent = 'Đã tải xong 4 dải ngang từ trên xuống dưới!';
+  });
+</script>
+<% } %>

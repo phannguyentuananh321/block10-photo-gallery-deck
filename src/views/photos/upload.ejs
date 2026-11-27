@@ -45,6 +45,29 @@
       </div>
     </div>
   </div>
+
+  <!-- Khung Upload từng phần bằng PATCH (Chunked Upload) -->
+  <div class="card bg-base-100 shadow-sm mt-6">
+    <div class="card-body">
+      <h2 class="card-title text-xl">Upload từng phần (Chunked Upload qua <code>PATCH</code>)</h2>
+      <p class="text-sm text-base-content/70">
+        Cắt file ảnh thành nhiều mảnh nhỏ và gửi nối tiếp bằng phương thức <code>PATCH</code> kèm header <code>Upload-Offset</code>.
+      </p>
+
+      <form id="chunkForm" class="space-y-4 mt-2">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <input id="chunkFileInput" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" class="file-input file-input-bordered w-full" required />
+          <input id="chunkAltInput" type="text" placeholder="Mô tả alt text (tùy chọn)" class="input input-bordered w-full" />
+        </div>
+        <button id="chunkSubmitBtn" type="submit" class="btn btn-secondary btn-sm">Gửi từng mảnh (PATCH)</button>
+      </form>
+
+      <div id="chunkProgressBox" class="mt-4 hidden space-y-2">
+        <progress id="chunkProgress" class="progress progress-secondary w-full" value="0" max="100"></progress>
+        <div id="chunkLogs" class="text-xs font-mono bg-base-200 p-3 rounded max-h-48 overflow-y-auto space-y-1"></div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -136,6 +159,92 @@
     } finally {
       submitBtn.disabled = false;
       loadingSpinner.classList.add('hidden');
+    }
+  });
+
+  // Logic Upload từng phần (Chunked Upload qua PATCH)
+  const chunkForm = document.getElementById('chunkForm');
+  const chunkFileInput = document.getElementById('chunkFileInput');
+  const chunkAltInput = document.getElementById('chunkAltInput');
+  const chunkSubmitBtn = document.getElementById('chunkSubmitBtn');
+  const chunkProgressBox = document.getElementById('chunkProgressBox');
+  const chunkProgress = document.getElementById('chunkProgress');
+  const chunkLogs = document.getElementById('chunkLogs');
+
+  function logChunk(msg, isError = false) {
+    const line = document.createElement('div');
+    line.className = isError ? 'text-error font-semibold' : '';
+    line.textContent = msg;
+    chunkLogs.appendChild(line);
+  }
+
+  chunkForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const file = chunkFileInput.files?.[0];
+    if (!file) return;
+
+    chunkSubmitBtn.disabled = true;
+    chunkProgressBox.classList.remove('hidden');
+    chunkProgress.value = 0;
+    chunkLogs.innerHTML = '';
+
+    try {
+      // 1. Khởi tạo phiên upload
+      const initRes = await fetch('/api/photos/chunk/init', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename: file.name,
+          totalSize: file.size,
+          altText: chunkAltInput.value,
+        }),
+      });
+      const initData = await initRes.json();
+      if (!initRes.ok) {
+        logChunk(`Init thất bại (HTTP ${initRes.status}): ${initData.error}`, true);
+        return;
+      }
+
+      logChunk(`POST /api/photos/chunk/init -> uploadId=${initData.uploadId}`);
+      // Chia tối thiểu 2 mảnh cho file nhỏ hoặc mỗi mảnh 512 KiB cho file lớn để thấy rõ từng PATCH
+      const sliceSize = Math.min(initData.chunkSize, Math.max(8192, Math.ceil(file.size / 3)));
+      let offset = 0;
+      let partIdx = 1;
+
+      while (offset < file.size) {
+        const end = Math.min(offset + sliceSize, file.size);
+        const chunkBlob = file.slice(offset, end);
+
+        const patchRes = await fetch(`/api/photos/chunk/${initData.uploadId}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'Upload-Offset': String(offset),
+          },
+          body: chunkBlob,
+        });
+        const patchData = await patchRes.json();
+
+        if (!patchRes.ok) {
+          logChunk(`PATCH mảnh #${partIdx} lỗi (HTTP ${patchRes.status}): ${patchData.result?.error || patchData.error}`, true);
+          return;
+        }
+
+        const pct = Math.round((end / file.size) * 100);
+        chunkProgress.value = pct;
+        logChunk(`PATCH #${partIdx} (offset ${offset}..${end}) -> ${pct}%`);
+
+        if (patchData.completed) {
+          logChunk(`HOÀN TẤT! Photo #${patchData.result.photoId} đã xử lý WebP + 3 variants + 4 dải ngang.`);
+        }
+
+        offset = end;
+        partIdx++;
+      }
+    } catch (err) {
+      logChunk(`Lỗi kết nối: ${err.message}`, true);
+    } finally {
+      chunkSubmitBtn.disabled = false;
     }
   });
 </script>

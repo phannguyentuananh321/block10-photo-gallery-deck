@@ -71,7 +71,8 @@ async function runUnitTests() {
     buffer: pngBuf,
   });
   assert.strictEqual(processedPng.variants.length, 3, 'Ảnh 1000px phải sinh đủ 3 variants (thumb, medium, large)');
-  console.log('  [PASS] PNG hợp lệ + sinh 3 variants');
+  assert.strictEqual(processedPng.slices.length, 4, 'Ảnh phải được cắt ngang thành 4 dải (slices)');
+  console.log('  [PASS] PNG hợp lệ + sinh 3 variants + cắt 4 dải ngang');
 
   // 3. File text đổi đuôi thành .jpg
   const fakeBuf = Buffer.from('console.log("malicious web shell");', 'utf8');

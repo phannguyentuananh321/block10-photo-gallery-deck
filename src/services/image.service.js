@@ -135,11 +135,37 @@ async function validateAndProcessImage(file) {
     });
   }
 
+  // Cắt ngang thành 4 dải (Horizontal Slices) để hỗ trợ tải từng phần từ trên xuống
+  const slices = [];
+  const sliceCount = 4;
+  if (baseHeight >= sliceCount) {
+    const sliceBaseHeight = Math.floor(baseHeight / sliceCount);
+    for (let i = 0; i < sliceCount; i++) {
+      const top = i * sliceBaseHeight;
+      const height = i === sliceCount - 1 ? baseHeight - top : sliceBaseHeight;
+      const sliceResult = await sharp(normalized.data)
+        .extract({ left: 0, top, width: baseWidth, height })
+        .webp({ quality: 82 })
+        .toBuffer({ resolveWithObject: true });
+
+      slices.push({
+        sliceIndex: i,
+        storageKey: `photos/${photoUuid}/slices/slice_${i}.webp`,
+        mimeType: 'image/webp',
+        width: sliceResult.info.width,
+        height: sliceResult.info.height,
+        fileSize: sliceResult.data.length,
+        buffer: sliceResult.data,
+      });
+    }
+  }
+
   return {
     detectedMime,
     width: baseWidth,
     height: baseHeight,
     variants,
+    slices,
   };
 }
 

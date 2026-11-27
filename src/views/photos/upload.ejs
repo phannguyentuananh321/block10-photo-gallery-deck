@@ -46,25 +46,49 @@
     </div>
   </div>
 
-  <!-- Khung Upload từng phần bằng PATCH (Chunked Upload) -->
+  <!-- Khung Upload từng phần bằng PATCH (Chunked Upload 1-5 ảnh) -->
   <div class="card bg-base-100 shadow-sm mt-6">
     <div class="card-body">
-      <h2 class="card-title text-xl">Upload từng phần (Chunked Upload qua <code>PATCH</code>)</h2>
+      <h2 class="card-title text-xl">Upload từng phần (Chunked Upload qua <code>PATCH</code> — 1–5 ảnh)</h2>
       <p class="text-sm text-base-content/70">
-        Cắt file ảnh thành nhiều mảnh nhỏ và gửi nối tiếp bằng phương thức <code>PATCH</code> kèm header <code>Upload-Offset</code>.
+        Chọn 1 đến 5 file ảnh: trình duyệt tự cắt từng file thành nhiều mảnh nhỏ và gửi nối tiếp bằng phương thức <code>PATCH</code> kèm header <code>Upload-Offset</code>.
       </p>
 
       <form id="chunkForm" class="space-y-4 mt-2">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <input id="chunkFileInput" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" class="file-input file-input-bordered w-full" required />
-          <input id="chunkAltInput" type="text" placeholder="Mô tả alt text (tùy chọn)" class="input input-bordered w-full" />
+        <div class="form-control">
+          <label class="label">
+            <span class="label-text font-medium">Chọn từ 1 đến 5 file ảnh</span>
+          </label>
+          <input
+            id="chunkFileInput"
+            type="file"
+            multiple
+            accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+            class="file-input file-input-bordered w-full"
+            required
+          />
         </div>
-        <button id="chunkSubmitBtn" type="submit" class="btn btn-secondary btn-sm">Gửi từng mảnh (PATCH)</button>
+
+        <div id="chunkAltContainer" class="space-y-2"></div>
+
+        <div class="flex items-center gap-3">
+          <button id="chunkSubmitBtn" type="submit" class="btn btn-secondary">Gửi từng mảnh (PATCH)</button>
+          <span id="chunkLoadingSpinner" class="loading loading-spinner loading-md hidden"></span>
+        </div>
       </form>
 
       <div id="chunkProgressBox" class="mt-4 hidden space-y-2">
         <progress id="chunkProgress" class="progress progress-secondary w-full" value="0" max="100"></progress>
-        <div id="chunkLogs" class="text-xs font-mono bg-base-200 p-3 rounded max-h-48 overflow-y-auto space-y-1"></div>
+        <div id="chunkLogs" class="text-xs font-mono bg-base-200 p-3 rounded max-h-40 overflow-y-auto space-y-1"></div>
+      </div>
+
+      <div id="chunkResultBox" class="mt-6 hidden">
+        <h3 class="font-bold text-lg mb-2">Kết quả từng file (PATCH theo index):</h3>
+        <div id="chunkResultSummary" class="mb-3"></div>
+        <div id="chunkResultList" class="space-y-2"></div>
+        <div class="mt-4 flex gap-2">
+          <a href="/photos" class="btn btn-outline btn-sm">&larr; Quay lại Thư viện ảnh</a>
+        </div>
       </div>
     </div>
   </div>
@@ -162,89 +186,179 @@
     }
   });
 
-  // Logic Upload từng phần (Chunked Upload qua PATCH)
+  // Logic Upload từng phần (Chunked Upload qua PATCH cho 1-5 ảnh)
   const chunkForm = document.getElementById('chunkForm');
   const chunkFileInput = document.getElementById('chunkFileInput');
-  const chunkAltInput = document.getElementById('chunkAltInput');
+  const chunkAltContainer = document.getElementById('chunkAltContainer');
   const chunkSubmitBtn = document.getElementById('chunkSubmitBtn');
+  const chunkLoadingSpinner = document.getElementById('chunkLoadingSpinner');
   const chunkProgressBox = document.getElementById('chunkProgressBox');
   const chunkProgress = document.getElementById('chunkProgress');
   const chunkLogs = document.getElementById('chunkLogs');
+  const chunkResultBox = document.getElementById('chunkResultBox');
+  const chunkResultSummary = document.getElementById('chunkResultSummary');
+  const chunkResultList = document.getElementById('chunkResultList');
+
+  chunkFileInput.addEventListener('change', () => {
+    chunkAltContainer.innerHTML = '';
+    const files = Array.from(chunkFileInput.files || []);
+    files.forEach((f, idx) => {
+      const div = document.createElement('div');
+      div.className = 'flex items-center gap-2';
+      div.innerHTML = `
+        <span class="badge badge-secondary shrink-0">#${idx}</span>
+        <span class="text-xs truncate w-44" title="${f.name}">${f.name}</span>
+        <input type="text" data-chunk-alt-idx="${idx}" placeholder="Mô tả alt text (tùy chọn)" class="input input-bordered input-xs flex-1" />
+      `;
+      chunkAltContainer.appendChild(div);
+    });
+  });
 
   function logChunk(msg, isError = false) {
     const line = document.createElement('div');
     line.className = isError ? 'text-error font-semibold' : '';
     line.textContent = msg;
     chunkLogs.appendChild(line);
+    chunkLogs.scrollTop = chunkLogs.scrollHeight;
   }
 
   chunkForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const file = chunkFileInput.files?.[0];
-    if (!file) return;
+    const files = Array.from(chunkFileInput.files || []);
+    if (files.length < 1 || files.length > 5) {
+      alert('Vui lòng chọn từ 1 đến 5 file ảnh!');
+      return;
+    }
 
     chunkSubmitBtn.disabled = true;
+    chunkLoadingSpinner.classList.remove('hidden');
     chunkProgressBox.classList.remove('hidden');
+    chunkResultBox.classList.add('hidden');
+    chunkResultList.innerHTML = '';
     chunkProgress.value = 0;
     chunkLogs.innerHTML = '';
 
+    const allResults = [];
+    const totalBytesAll = files.reduce((acc, f) => acc + f.size, 0) || 1;
+    let uploadedBytesAll = 0;
+
     try {
-      // 1. Khởi tạo phiên upload
-      const initRes = await fetch('/api/photos/chunk/init', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          filename: file.name,
-          totalSize: file.size,
-          altText: chunkAltInput.value,
-        }),
-      });
-      const initData = await initRes.json();
-      if (!initRes.ok) {
-        logChunk(`Init thất bại (HTTP ${initRes.status}): ${initData.error}`, true);
-        return;
-      }
+      for (let idx = 0; idx < files.length; idx++) {
+        const file = files[idx];
+        const altInput = document.querySelector(`input[data-chunk-alt-idx="${idx}"]`);
+        const altText = altInput ? altInput.value : '';
 
-      logChunk(`POST /api/photos/chunk/init -> uploadId=${initData.uploadId}`);
-      // Chia tối thiểu 2 mảnh cho file nhỏ hoặc mỗi mảnh 512 KiB cho file lớn để thấy rõ từng PATCH
-      const sliceSize = Math.min(initData.chunkSize, Math.max(8192, Math.ceil(file.size / 3)));
-      let offset = 0;
-      let partIdx = 1;
-
-      while (offset < file.size) {
-        const end = Math.min(offset + sliceSize, file.size);
-        const chunkBlob = file.slice(offset, end);
-
-        const patchRes = await fetch(`/api/photos/chunk/${initData.uploadId}`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/octet-stream',
-            'Upload-Offset': String(offset),
-          },
-          body: chunkBlob,
+        // 1. Khởi tạo phiên upload cho file thứ idx
+        const initRes = await fetch('/api/photos/chunk/init', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            filename: file.name,
+            totalSize: file.size,
+            altText,
+          }),
         });
-        const patchData = await patchRes.json();
-
-        if (!patchRes.ok) {
-          logChunk(`PATCH mảnh #${partIdx} lỗi (HTTP ${patchRes.status}): ${patchData.result?.error || patchData.error}`, true);
-          return;
+        const initData = await initRes.json();
+        if (!initRes.ok) {
+          logChunk(`[File #${idx}] Init thất bại (HTTP ${initRes.status}): ${initData.error}`, true);
+          allResults.push({
+            index: idx,
+            originalFilename: file.name,
+            status: 'error',
+            code: initRes.status === 413 ? 'FILE_TOO_LARGE' : 'INIT_ERROR',
+            error: initData.error,
+          });
+          uploadedBytesAll += file.size;
+          chunkProgress.value = Math.round((uploadedBytesAll / totalBytesAll) * 100);
+          continue;
         }
 
-        const pct = Math.round((end / file.size) * 100);
-        chunkProgress.value = pct;
-        logChunk(`PATCH #${partIdx} (offset ${offset}..${end}) -> ${pct}%`);
+        logChunk(`[File #${idx}] POST /api/photos/chunk/init -> uploadId=${initData.uploadId}`);
+        const sliceSize = Math.min(initData.chunkSize, Math.max(8192, Math.ceil(file.size / 3)));
+        let offset = 0;
+        let partIdx = 1;
+        let fileFailed = false;
 
-        if (patchData.completed) {
-          logChunk(`HOÀN TẤT! Photo #${patchData.result.photoId} đã xử lý WebP + 3 variants + 4 dải ngang.`);
+        while (offset < file.size) {
+          const end = Math.min(offset + sliceSize, file.size);
+          const chunkBlob = file.slice(offset, end);
+
+          const patchRes = await fetch(`/api/photos/chunk/${initData.uploadId}`, {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              'Upload-Offset': String(offset),
+            },
+            body: chunkBlob,
+          });
+          const patchData = await patchRes.json();
+
+          if (!patchRes.ok) {
+            const errMsg = patchData.result?.error || patchData.error;
+            const errCode = patchData.result?.code || `HTTP_${patchRes.status}`;
+            logChunk(`[File #${idx}] PATCH mảnh #${partIdx} lỗi: ${errMsg}`, true);
+            allResults.push({
+              index: idx,
+              originalFilename: file.name,
+              status: 'error',
+              code: errCode,
+              error: errMsg,
+            });
+            fileFailed = true;
+            break;
+          }
+
+          uploadedBytesAll += end - offset;
+          chunkProgress.value = Math.round((uploadedBytesAll / totalBytesAll) * 100);
+          logChunk(`[File #${idx}] PATCH #${partIdx} (offset ${offset}..${end}) -> ${chunkProgress.value}%`);
+
+          if (patchData.completed) {
+            allResults.push({
+              ...patchData.result,
+              index: idx,
+            });
+          }
+
+          offset = end;
+          partIdx++;
         }
 
-        offset = end;
-        partIdx++;
+        if (fileFailed) {
+          uploadedBytesAll += file.size - offset;
+          chunkProgress.value = Math.round((uploadedBytesAll / totalBytesAll) * 100);
+        }
       }
+
+      // Hiển thị hộp kết quả chi tiết giống form Multipart bên trên
+      const successCount = allResults.filter((r) => r.status === 'success').length;
+      chunkResultBox.classList.remove('hidden');
+      chunkResultSummary.innerHTML = `<div class="alert ${successCount > 0 ? 'alert-info' : 'alert-error'}">
+        <span>Hoàn tất PATCH — Thành công: <strong>${successCount}</strong> / ${files.length} file</span>
+      </div>`;
+
+      allResults.forEach((item) => {
+        const card = document.createElement('div');
+        card.className = `p-3 rounded-lg border text-sm ${
+          item.status === 'success' ? 'bg-success/10 border-success/40' : 'bg-error/10 border-error/40'
+        }`;
+        if (item.status === 'success') {
+          card.innerHTML = `
+            <div class="font-semibold">[Index ${item.index}] ${item.originalFilename} — Thành công (Photo #${item.photoId})</div>
+            <div class="text-xs mt-1">Variants: ${item.variants.map(v => `${v.variantType} (${v.width}x${v.height})`).join(', ')}</div>
+          `;
+        } else {
+          card.innerHTML = `
+            <div class="font-semibold text-error">[Index ${item.index}] ${item.originalFilename} — Từ chối (${item.code})</div>
+            <div class="text-xs mt-1">${item.error}</div>
+          `;
+        }
+        chunkResultList.appendChild(card);
+      });
     } catch (err) {
       logChunk(`Lỗi kết nối: ${err.message}`, true);
     } finally {
       chunkSubmitBtn.disabled = false;
+      chunkLoadingSpinner.classList.add('hidden');
     }
   });
 </script>

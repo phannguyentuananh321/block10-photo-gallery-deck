@@ -1,0 +1,141 @@
+<div class="max-w-3xl mx-auto">
+  <div class="mb-4">
+    <a href="/photos" class="btn btn-ghost btn-sm">&larr; Quay lại thư viện</a>
+  </div>
+
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body">
+      <h1 class="card-title text-2xl">Tải ảnh lên (1–5 ảnh)</h1>
+      <p class="text-sm text-base-content/70">
+        Gửi qua <code>fetch</code> + <code>FormData</code> (trình duyệt tự tạo <code>multipart/form-data</code> kèm <code>boundary</code>).
+        Giới hạn: mỗi file &le; 10 MiB, tổng request &le; 55 MiB, &le; 40 triệu pixel, chỉ nhận JPEG/PNG thật.
+      </p>
+
+      <form id="uploadForm" class="space-y-4 mt-4">
+        <div class="form-control">
+          <label class="label">
+            <span class="label-text font-medium">Chọn từ 1 đến 5 file ảnh</span>
+          </label>
+          <input
+            id="photoInput"
+            type="file"
+            name="photos"
+            multiple
+            accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+            class="file-input file-input-bordered w-full"
+            required
+          />
+        </div>
+
+        <div id="altContainer" class="space-y-2"></div>
+
+        <div class="flex items-center gap-3">
+          <button id="submitBtn" type="submit" class="btn btn-primary">Bắt đầu Upload</button>
+          <span id="loadingSpinner" class="loading loading-spinner loading-md hidden"></span>
+        </div>
+      </form>
+
+      <div id="resultBox" class="mt-6 hidden">
+        <h2 class="font-bold text-lg mb-2">Kết quả từng file (theo index):</h2>
+        <div id="resultSummary" class="mb-3"></div>
+        <div id="resultList" class="space-y-2"></div>
+        <div class="mt-4">
+          <a href="/photos" class="btn btn-outline btn-sm">Xem trong Gallery</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const photoInput = document.getElementById('photoInput');
+  const altContainer = document.getElementById('altContainer');
+  const uploadForm = document.getElementById('uploadForm');
+  const submitBtn = document.getElementById('submitBtn');
+  const loadingSpinner = document.getElementById('loadingSpinner');
+  const resultBox = document.getElementById('resultBox');
+  const resultSummary = document.getElementById('resultSummary');
+  const resultList = document.getElementById('resultList');
+
+  photoInput.addEventListener('change', () => {
+    altContainer.innerHTML = '';
+    const files = Array.from(photoInput.files || []);
+    files.forEach((f, idx) => {
+      const div = document.createElement('div');
+      div.className = 'flex items-center gap-2';
+      div.innerHTML = `
+        <span class="badge badge-neutral shrink-0">#${idx}</span>
+        <span class="text-xs truncate w-44" title="${f.name}">${f.name}</span>
+        <input type="text" data-alt-idx="${idx}" placeholder="Mô tả alt text (tùy chọn)" class="input input-bordered input-xs flex-1" />
+      `;
+      altContainer.appendChild(div);
+    });
+  });
+
+  uploadForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const files = Array.from(photoInput.files || []);
+
+    if (files.length < 1 || files.length > 5) {
+      alert('Vui lòng chọn từ 1 đến 5 file ảnh!');
+      return;
+    }
+
+    const formData = new FormData();
+    files.forEach((file, idx) => {
+      formData.append('photos', file);
+      const altInput = document.querySelector(`input[data-alt-idx="${idx}"]`);
+      formData.append('altTexts', altInput ? altInput.value : '');
+    });
+
+    submitBtn.disabled = true;
+    loadingSpinner.classList.remove('hidden');
+    resultBox.classList.add('hidden');
+    resultList.innerHTML = '';
+
+    try {
+      // QUAN TRỌNG: Không set header Content-Type để browser tự tạo boundary!
+      const response = await fetch('/api/photos/upload', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const data = await response.json();
+      resultBox.classList.remove('hidden');
+
+      if (!response.ok && !data.results) {
+        resultSummary.innerHTML = `<div class="alert alert-error"><span>HTTP ${response.status}: ${data.error || 'Upload thất bại'}</span></div>`;
+        return;
+      }
+
+      resultSummary.innerHTML = `<div class="alert ${data.successCount > 0 ? 'alert-info' : 'alert-error'}">
+        <span>HTTP ${response.status} — Thành công: <strong>${data.successCount}</strong> / ${data.total} file</span>
+      </div>`;
+
+      (data.results || []).forEach((item) => {
+        const card = document.createElement('div');
+        card.className = `p-3 rounded-lg border text-sm ${
+          item.status === 'success' ? 'bg-success/10 border-success/40' : 'bg-error/10 border-error/40'
+        }`;
+        if (item.status === 'success') {
+          card.innerHTML = `
+            <div class="font-semibold">[Index ${item.index}] ${item.originalFilename} — Thành công (Photo #${item.photoId})</div>
+            <div class="text-xs mt-1">Variants: ${item.variants.map(v => `${v.variantType} (${v.width}x${v.height})`).join(', ')}</div>
+          `;
+        } else {
+          card.innerHTML = `
+            <div class="font-semibold text-error">[Index ${item.index}] ${item.originalFilename} — Từ chối (${item.code})</div>
+            <div class="text-xs mt-1">${item.error}</div>
+          `;
+        }
+        resultList.appendChild(card);
+      });
+    } catch (err) {
+      resultBox.classList.remove('hidden');
+      resultSummary.innerHTML = `<div class="alert alert-error"><span>Lỗi kết nối: ${err.message}</span></div>`;
+    } finally {
+      submitBtn.disabled = false;
+      loadingSpinner.classList.add('hidden');
+    }
+  });
+</script>

@@ -1,0 +1,71 @@
+<%
+  const variants = photo.variants || [];
+  const largestVariant = variants[variants.length - 1] || variants[0];
+  const srcsetStr = variants.map(v => `/media/${v.storageKey} ${v.width}w`).join(', ');
+%>
+
+<div class="mb-4">
+  <a href="/photos" class="btn btn-ghost btn-sm">&larr; Quay lại thư viện</a>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+  <div class="lg:col-span-2 card bg-base-100 shadow-sm overflow-hidden">
+    <figure class="bg-base-300 flex items-center justify-center p-2">
+      <% if (largestVariant) { %>
+        <img
+          src="/media/<%= largestVariant.storageKey %>"
+          srcset="<%= srcsetStr %>"
+          sizes="(max-width: 768px) 100vw, 66vw"
+          width="<%= largestVariant.width %>"
+          height="<%= largestVariant.height %>"
+          loading="eager"
+          alt="<%= photo.altText %>"
+          class="max-h-[75vh] w-auto object-contain rounded"
+        />
+      <% } %>
+    </figure>
+  </div>
+
+  <div class="card bg-base-100 shadow-sm h-fit">
+    <div class="card-body gap-4">
+      <h1 class="card-title text-2xl"><%= photo.altText %></h1>
+      <div class="text-sm space-y-1 text-base-content/80">
+        <p><strong>Người đăng:</strong> @<%= photo.user.username %></p>
+        <p><strong>Tên file gốc:</strong> <code><%= photo.originalFilename %></code></p>
+        <p><strong>Định dạng gốc:</strong> <%= photo.mimeType %></p>
+        <p><strong>Kích thước chuẩn hóa:</strong> <%= photo.width %> × <%= photo.height %> px</p>
+        <p><strong>Ngày đăng:</strong> <%= new Date(photo.createdAt).toLocaleString('vi-VN') %></p>
+      </div>
+
+      <div class="divider my-1">Các Variants đã sinh (<%= variants.length %>)</div>
+      <div class="overflow-x-auto">
+        <table class="table table-xs">
+          <thead>
+            <tr>
+              <th>Loại</th>
+              <th>Kích thước</th>
+              <th>Dung lượng</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% variants.forEach(function(v) { %>
+              <tr>
+                <td><a href="/media/<%= v.storageKey %>" target="_blank" class="link link-primary font-mono"><%= v.variantType %></a></td>
+                <td><%= v.width %>×<%= v.height %></td>
+                <td><%= (v.fileSize / 1024).toFixed(1) %> KiB</td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+
+      <% if (currentUser && currentUser.id === photo.userId) { %>
+        <div class="card-actions justify-end mt-4 pt-4 border-t border-base-200">
+          <form method="POST" action="/photos/<%= photo.id %>?_method=DELETE" onsubmit="return confirm('Xác nhận xóa ảnh này cùng toàn bộ variants trong kho?');">
+            <button type="submit" class="btn btn-error btn-sm w-full">Xóa ảnh này</button>
+          </form>
+        </div>
+      <% } %>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,7 @@
+node_modules/
+.env
+storage_local/
+tests/fixtures_generated/
+public/css/output.css
+*.log
+.DS_Store

@@ -1,0 +1,26 @@
+<div class="max-w-md mx-auto card bg-base-100 shadow-sm mt-8">
+  <div class="card-body">
+    <h1 class="card-title text-2xl">Đăng ký tài khoản</h1>
+    <p class="text-sm text-base-content/70">Tạo tài khoản để có thể tải ảnh lên thư viện.</p>
+
+    <% if (error) { %>
+      <div class="alert alert-error text-sm mt-2"><span><%= error %></span></div>
+    <% } %>
+
+    <form method="POST" action="/auth/register" class="space-y-4 mt-4">
+      <div class="form-control">
+        <label class="label"><span class="label-text">Tên đăng nhập (3–30 ký tự, chữ/số/_)</span></label>
+        <input type="text" name="username" required minlength="3" maxlength="30" class="input input-bordered" placeholder="vd: nguyenvana" />
+      </div>
+      <div class="form-control">
+        <label class="label"><span class="label-text">Mật khẩu (tối thiểu 6 ký tự)</span></label>
+        <input type="password" name="password" required minlength="6" class="input input-bordered" placeholder="••••••" />
+      </div>
+      <button type="submit" class="btn btn-primary w-full">Đăng ký</button>
+    </form>
+
+    <p class="text-center text-sm mt-4">
+      Đã có tài khoản? <a href="/auth/login" class="link link-primary">Đăng nhập</a>
+    </p>
+  </div>
+</div>

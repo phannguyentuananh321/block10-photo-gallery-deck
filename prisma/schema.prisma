@@ -1,0 +1,49 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  photos       Photo[]
+}
+
+model Photo {
+  id               Int            @id @default(autoincrement())
+  userId           Int
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  originalFilename String
+  altText          String
+  mimeType         String
+  width            Int
+  height           Int
+  createdAt        DateTime       @default(now())
+  variants         PhotoVariant[]
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model PhotoVariant {
+  id          Int      @id @default(autoincrement())
+  photoId     Int
+  photo       Photo    @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  variantType String
+  storageKey  String   @unique
+  mimeType    String   @default("image/webp")
+  width       Int
+  height      Int
+  fileSize    Int
+  createdAt   DateTime @default(now())
+
+  @@unique([photoId, variantType])
+  @@index([photoId])
+}

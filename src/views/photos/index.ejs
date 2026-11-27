@@ -1,0 +1,77 @@
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+  <div>
+    <h1 class="text-3xl font-bold"><%= mineOnly ? 'Ảnh của tôi' : 'Thư viện ảnh cộng đồng' %></h1>
+    <p class="text-base-content/70 text-sm mt-1">
+      Hiển thị tối ưu theo màn hình bằng <code>srcset</code>, <code>sizes</code> và định dạng WebP đã xóa GPS/EXIF.
+    </p>
+  </div>
+  <div class="flex gap-2">
+    <a href="/photos" class="btn btn-sm <%= !mineOnly ? 'btn-neutral' : 'btn-ghost' %>">Tất cả (<%= !mineOnly ? photos.length : '...' %>)</a>
+    <% if (currentUser) { %>
+      <a href="/photos?mine=1" class="btn btn-sm <%= mineOnly ? 'btn-neutral' : 'btn-ghost' %>">Của tôi</a>
+    <% } %>
+  </div>
+</div>
+
+<% if (success) { %>
+  <div class="alert alert-success mb-6"><span><%= success %></span></div>
+<% } %>
+<% if (error) { %>
+  <div class="alert alert-error mb-6"><span><%= error %></span></div>
+<% } %>
+
+<% if (photos.length === 0) { %>
+  <div class="card bg-base-100 shadow-sm p-12 text-center">
+    <p class="text-lg font-medium mb-2">Chưa có bức ảnh nào trong thư viện.</p>
+    <p class="text-base-content/60 text-sm mb-4">Hãy đăng nhập và tải lên những bức ảnh đầu tiên (1–5 ảnh JPEG/PNG).</p>
+    <div>
+      <a href="/upload" class="btn btn-primary btn-sm">Tải ảnh ngay</a>
+    </div>
+  </div>
+<% } else { %>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+    <% photos.forEach(function(photo) { %>
+      <%
+        const variants = photo.variants || [];
+        const fallbackVariant = variants.find(v => v.variantType === 'medium') || variants[0];
+        const srcsetStr = variants.map(v => `/media/${v.storageKey} ${v.width}w`).join(', ');
+      %>
+      <div class="card bg-base-100 shadow-sm hover:shadow-md transition-shadow overflow-hidden">
+        <a href="/photos/<%= photo.id %>" class="block aspect-[4/3] bg-base-300 overflow-hidden">
+          <% if (fallbackVariant) { %>
+            <img
+              src="/media/<%= fallbackVariant.storageKey %>"
+              srcset="<%= srcsetStr %>"
+              sizes="(max-width: 640px) 320px, (max-width: 1024px) 480px, 360px"
+              width="<%= fallbackVariant.width %>"
+              height="<%= fallbackVariant.height %>"
+              loading="lazy"
+              alt="<%= photo.altText %>"
+              class="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+            />
+          <% } %>
+        </a>
+        <div class="card-body p-4 gap-2">
+          <div class="flex items-start justify-between gap-2">
+            <a href="/photos/<%= photo.id %>" class="font-semibold text-sm line-clamp-1 hover:underline">
+              <%= photo.altText %>
+            </a>
+            <span class="badge badge-ghost badge-xs shrink-0"><%= variants.length %> variants</span>
+          </div>
+          <div class="flex items-center justify-between text-xs text-base-content/60">
+            <span>Đăng bởi: <strong>@<%= photo.user.username %></strong></span>
+            <span><%= photo.width %>×<%= photo.height %></span>
+          </div>
+          <div class="card-actions justify-between items-center mt-2 pt-2 border-t border-base-200">
+            <a href="/photos/<%= photo.id %>" class="btn btn-ghost btn-xs">Chi tiết</a>
+            <% if (currentUser && currentUser.id === photo.userId) { %>
+              <form method="POST" action="/photos/<%= photo.id %>?_method=DELETE" onsubmit="return confirm('Xóa ảnh này khỏi thư viện và dọn sạch kho lưu trữ?');">
+                <button type="submit" class="btn btn-error btn-outline btn-xs">Xóa</button>
+              </form>
+            <% } %>
+          </div>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+<% } %>

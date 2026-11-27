@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: gallery-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gallery_user
+      POSTGRES_PASSWORD: gallery_pass
+      POSTGRES_DB: photo_gallery
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    container_name: gallery-seaweedfs
+    restart: unless-stopped
+    command: "server -s3 -dir=/data -master.port=9333 -volume.port=8080 -filer.port=8888 -s3.port=8333"
+    ports:
+      - "8333:8333" # S3 API Gateway
+      - "8888:8888" # Filer UI / HTTP
+      - "9333:9333" # Master
+    volumes:
+      - seaweed_data:/data
+
+volumes:
+  pg_data:
+  seaweed_data:

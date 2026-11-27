@@ -39,9 +39,9 @@ Ký hiệu: `[ ]` Chưa làm | `[/]` Đang làm | `[x]` Hoàn thành
 - [x] Giao diện Form Upload (1–5 ảnh) + Giao diện Đăng nhập / Đăng ký + Lọc "Ảnh của tôi".
 
 ### Giai đoạn 6: Kiểm thử & Thu thập Bằng chứng Nộp
-- [x] Viết bộ test tự động (`tests/run-tests.js`) và bộ sinh file mẫu kiểm thử (`tests/generate-test-fixtures.js`).
-- [ ] Bật Docker Desktop (`docker compose up -d`) hoặc cấu hình PostgreSQL trong `.env`, chạy `npx prisma migrate dev --name init`.
-- [ ] Chạy thử thực tế trên trình duyệt và chụp lại bằng chứng nộp (Network, DB, test restart, test xóa).
+- [x] Viết bộ test tự động (`tests/run-tests.js`), bộ sinh file mẫu (`tests/generate-test-fixtures.js`) và kịch bản nghiệm thu E2E thật (`tests/verify-e2e.js`).
+- [x] Bật Docker Desktop (`docker compose up -d`), chạy `npx prisma migrate dev --name init` và khởi chạy server thực tế.
+- [x] Nghiệm thu thực tế 8/8 tiêu chí Upload, Bảo mật 4 lớp, EXIF/GPS, DOM 6 thuộc tính, Headers, Rollback DB lỗi và Xóa sạch DB + SeaweedFS.
 
 ---
 
